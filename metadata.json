@@ -1,0 +1,6 @@
+{
+  "name": "UMA Connect",
+  "description": "Rede social académica e marketplace exclusivo para estudantes da Universidade Metodista de Angola (UMA).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

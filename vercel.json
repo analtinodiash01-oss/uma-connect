@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/moderation/:action",
+      "destination": "/api/moderation?action=:action"
+    },
+    {
+      "source": "/((?!api/|manifest\\.webmanifest$|sw\\.js$|workbox-|.*\\..*).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
