@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Clock,
@@ -402,6 +402,12 @@ export default function App() {
     }
   }, [applyRemoteAccountsList]);
 
+  // Refs evitam recriar a função (e a subscrição) sempre que as contas mudam
+  const accountsRef = useRef(accounts);
+  accountsRef.current = accounts;
+  const activeConversationIdRef = useRef(activeConversationId);
+  activeConversationIdRef.current = activeConversationId;
+
   const fetchRemoteConversations = useCallback(async () => {
     if (!currentUserId) return;
     try {
@@ -456,7 +462,7 @@ export default function App() {
             const otherId = row.participant_ids.find((pid) => pid !== currentUserId);
             if (otherId) {
               peerId = otherId;
-              const otherAcc = accounts.find((a) => a.user.id === otherId)?.user;
+              const otherAcc = accountsRef.current.find((a) => a.user.id === otherId)?.user;
               if (otherAcc) {
                 peerName = `${otherAcc.firstName} ${otherAcc.lastName}`;
                 peerCourse = otherAcc.course;
@@ -474,7 +480,7 @@ export default function App() {
             remoteMsgs.length > prevCount &&
             lastMsg &&
             lastMsg.senderId !== currentUserId &&
-            activeConversationId !== row.id;
+            activeConversationIdRef.current !== row.id;
 
           return {
             ...base,
@@ -497,7 +503,7 @@ export default function App() {
     } catch {
       // Ignora falhas de rede temporárias
     }
-  }, [accounts, activeConversationId, currentUserId]);
+  }, [currentUserId]);
 
   useEffect(() => {
     void fetchLatestRemoteData();
@@ -820,6 +826,21 @@ export default function App() {
     setSnacks((prev) => prev.filter((snack) => snack.id !== snackId));
   };
 
+  // O Supabase só envia o pedido quando há await; a conversa é gravada antes da mensagem
+  const saveChat = async (
+    ...writes: (PromiseLike<{ error: { message: string } | null }> | null)[]
+  ) => {
+    for (const write of writes) {
+      if (!write) continue;
+      const { error } = await write;
+      if (error) {
+        console.error('Erro no chat:', error.message);
+        window.alert(`A mensagem não foi enviada: ${error.message}`);
+        return;
+      }
+    }
+  };
+
   const openOrCreateDirectConversation = (peer: {
     id: string;
     name: string;
@@ -858,7 +879,7 @@ export default function App() {
     setActiveConversationId(newConvId);
 
     const { messages: _omit, ...convMeta } = newConv;
-    void supabase.from('uma_conversations').upsert(
+    const convWrite = supabase.from('uma_conversations').upsert(
       {
         id: newConvId,
         is_group: false,
@@ -868,6 +889,7 @@ export default function App() {
       },
       { onConflict: 'id' },
     );
+    void saveChat(convWrite);
   };
 
   const handleOrderSnack = (snack: SnackItem) => {
@@ -956,7 +978,7 @@ export default function App() {
     setActiveTab('messages');
 
     const { messages: _omit, ...groupMeta } = newGroup;
-    void supabase.from('uma_conversations').upsert(
+    const convWrite = supabase.from('uma_conversations').upsert(
       {
         id: groupId,
         is_group: true,
@@ -967,14 +989,14 @@ export default function App() {
       { onConflict: 'id' },
     );
 
-    void supabase.from('uma_messages').insert({
+    void saveChat(convWrite, supabase.from('uma_messages').insert({
       id: initMsgId,
       conversation_id: groupId,
       sender_id: currentUser.id,
       sender_name: creatorName,
       text: initText,
       timestamp_label: nowTime,
-    });
+    }));
   };
 
   const handleOpenGroupFromFeed = (groupId: string) => {
@@ -1015,13 +1037,14 @@ export default function App() {
       ),
     );
 
+    let convWrite: PromiseLike<{ error: { message: string } | null }> | null = null;
     if (targetConv) {
       const { messages: _omit, ...convMeta } = targetConv;
       const participants = targetConv.isGroup
         ? targetConv.memberIds || [currentUser.id]
         : [currentUser.id, targetConv.peerId];
 
-      void supabase.from('uma_conversations').upsert(
+      convWrite = supabase.from('uma_conversations').upsert(
         {
           id: targetConv.id,
           is_group: Boolean(targetConv.isGroup),
@@ -1033,14 +1056,14 @@ export default function App() {
       );
     }
 
-    void supabase.from('uma_messages').insert({
+    void saveChat(convWrite, supabase.from('uma_messages').insert({
       id: msgId,
       conversation_id: conversationId,
       sender_id: currentUser.id,
       sender_name: senderFullName,
       text,
       timestamp_label: timestamp,
-    });
+    }));
   };
 
   const verifyAdminAuthorization = async (): Promise<{ ok: boolean; error?: string }> => {
