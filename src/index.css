@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #F8FAFC;
+    color: #0F172A;
+  }
+
+  .dark body {
+    background-color: #020617;
+    color: #F1F5F9;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth scrollbar hiding for horizontal filter strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Animated chat wallpaper keyframes (GPU-composited transform & opacity only) */
+@keyframes chatAuroraOne {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(48px, 32px, 0) scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+@keyframes chatAuroraTwo {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-44px, -28px, 0) scale(0.95);
+    opacity: 0.8;
+  }
+}
+
+@keyframes chatAuroraThree {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(28px, -36px, 0) scale(1.1);
+    opacity: 0.7;
+  }
+}
+
+.animate-chat-aurora-1 {
+  animation: chatAuroraOne 14s ease-in-out infinite;
+}
+
+.animate-chat-aurora-2 {
+  animation: chatAuroraTwo 18s ease-in-out infinite;
+}
+
+.animate-chat-aurora-3 {
+  animation: chatAuroraThree 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-chat-aurora-1,
+  .animate-chat-aurora-2,
+  .animate-chat-aurora-3 {
+    animation: none;
+  }
+}

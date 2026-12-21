@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="uma-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="55%" stop-color="#1E3A8A" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+    <linearGradient id="uma-ring" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.15" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#uma-bg)" />
+  <circle cx="256" cy="256" r="176" stroke="url(#uma-ring)" stroke-width="6" fill="#0F172A" fill-opacity="0.22" />
+  <!-- Graduation Cap -->
+  <path d="M256 140L128 202L256 264L384 202L256 140Z" fill="#FFFFFF" />
+  <path d="M174 236V304C174 328 210.7 348 256 348C301.3 348 338 328 338 304V236L256 276L174 236Z" fill="#E0F2FE" />
+  <path d="M366 212V298" stroke="#38BDF8" stroke-width="14" stroke-linecap="round" />
+  <circle cx="366" cy="306" r="14" fill="#38BDF8" />
+  <!-- Campus Connect Accent Dot -->
+  <circle cx="256" cy="390" r="14" fill="#10B981" />
+</svg>
