@@ -316,6 +316,66 @@ export default function App() {
     );
   }, []);
 
+  // Publicações, gostos, comentários e lanches partilhados entre todos os utilizadores
+  const fetchRemoteFeed = useCallback(async () => {
+    const timeAgo = (iso: string) => {
+      const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+      if (minutes < 1) return 'agora mesmo';
+      if (minutes < 60) return `há ${minutes} min`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `há ${hours} h`;
+      return `há ${Math.floor(hours / 24)} d`;
+    };
+    const isVerified = (id: string, fallback: boolean) => {
+      const acc = accountsRef.current.find((a) => a.user.id === id);
+      return acc ? acc.user.verificationStatus === 'Verificado UMA' : fallback;
+    };
+
+    try {
+      const [postsRes, likesRes, commentsRes, snacksRes] = await Promise.all([
+        supabase.from('uma_feed_posts').select('id, data, created_at').order('created_at', { ascending: false }),
+        supabase.from('uma_feed_likes').select('post_id, user_id'),
+        supabase.from('uma_feed_comments').select('id, post_id, data, created_at').order('created_at', { ascending: true }),
+        supabase.from('uma_feed_snacks').select('id, data, created_at').order('created_at', { ascending: false }),
+      ]);
+
+      if (!postsRes.error && !likesRes.error && !commentsRes.error) {
+        const likes = likesRes.data ?? [];
+        const comments = commentsRes.data ?? [];
+        setPosts(
+          (postsRes.data ?? []).map((row: any) => ({
+            ...row.data,
+            id: row.id,
+            createdAt: timeAgo(row.created_at),
+            authorVerified: isVerified(row.data.authorId, !!row.data.authorVerified),
+            likes: likes.filter((l: any) => l.post_id === row.id).length,
+            likedByMe: likes.some((l: any) => l.post_id === row.id && l.user_id === currentUserId),
+            comments: comments
+              .filter((c: any) => c.post_id === row.id)
+              .map((c: any) => ({
+                ...c.data,
+                id: c.id,
+                createdAt: timeAgo(c.created_at),
+                authorVerified: isVerified(c.data.authorId, !!c.data.authorVerified),
+              })),
+          })),
+        );
+      }
+
+      if (!snacksRes.error) {
+        setSnacks(
+          (snacksRes.data ?? []).map((row: any) => ({
+            ...row.data,
+            id: row.id,
+            sellerVerified: isVerified(row.data.sellerId, !!row.data.sellerVerified),
+          })),
+        );
+      }
+    } catch {
+      // Ignora falhas de rede temporárias
+    }
+  }, [currentUserId]);
+
   const fetchLatestRemoteData = useCallback(async () => {
     try {
       const [{ data: accRows }, { data: reqRows }] = await Promise.all([
@@ -511,6 +571,7 @@ export default function App() {
   useEffect(() => {
     void fetchLatestRemoteData();
     void fetchRemoteConversations();
+    void fetchRemoteFeed();
 
     const channel = supabase
       .channel('uma-connect-realtime-all')
@@ -542,12 +603,25 @@ export default function App() {
           void fetchRemoteConversations();
         },
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'uma_feed_posts' }, () => {
+        void fetchRemoteFeed();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'uma_feed_likes' }, () => {
+        void fetchRemoteFeed();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'uma_feed_comments' }, () => {
+        void fetchRemoteFeed();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'uma_feed_snacks' }, () => {
+        void fetchRemoteFeed();
+      })
       .subscribe();
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void fetchLatestRemoteData();
         void fetchRemoteConversations();
+        void fetchRemoteFeed();
       }
     };
 
@@ -559,7 +633,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       void supabase.removeChannel(channel);
     };
-  }, [fetchLatestRemoteData, fetchRemoteConversations]);
+  }, [fetchLatestRemoteData, fetchRemoteConversations, fetchRemoteFeed]);
 
   const totalUnreadMessages = useMemo(
     () => conversations.reduce((sum, conv) => sum + conv.unreadCount, 0),
@@ -754,9 +828,20 @@ export default function App() {
       comments: [],
     };
     setPosts((prev) => [newPost, ...prev]);
+    const { comments: _c, likes: _l, likedByMe: _m, createdAt: _t, ...postData } = newPost;
+    void saveFeed(
+      supabase.from('uma_feed_posts').insert({ id: newPost.id, author_id: newPost.authorId, data: postData }),
+    );
   };
 
   const handleToggleLike = (postId: string) => {
+    if (!currentUser) return;
+    const alreadyLiked = posts.find((post) => post.id === postId)?.likedByMe;
+    void saveFeed(
+      alreadyLiked
+        ? supabase.from('uma_feed_likes').delete().eq('post_id', postId).eq('user_id', currentUser.id)
+        : supabase.from('uma_feed_likes').insert({ post_id: postId, user_id: currentUser.id }),
+    );
     setPosts((prev) =>
       prev.map((post) => {
         if (post.id !== postId) return post;
@@ -772,6 +857,21 @@ export default function App() {
 
   const handleAddComment = (postId: string, text: string) => {
     if (!currentUser) return;
+    const commentId = `c-${Date.now()}`;
+    void saveFeed(
+      supabase.from('uma_feed_comments').insert({
+        id: commentId,
+        post_id: postId,
+        data: {
+          authorId: currentUser.id,
+          authorName: `${currentUser.firstName} ${currentUser.lastName}`,
+          authorCourse: currentUser.course,
+          authorVerified: currentUser.verificationStatus === 'Verificado UMA',
+          authorAvatarColor: currentUser.avatarColor,
+          content: text,
+        },
+      }),
+    );
     setPosts((prev) =>
       prev.map((post) => {
         if (post.id !== postId) return post;
@@ -780,7 +880,7 @@ export default function App() {
           comments: [
             ...post.comments,
             {
-              id: `c-${Date.now()}`,
+              id: commentId,
               authorId: currentUser.id,
               authorName: `${currentUser.firstName} ${currentUser.lastName}`,
               authorCourse: currentUser.course,
@@ -817,16 +917,35 @@ export default function App() {
       sellerAvatarColor: currentUser.avatarColor,
     };
     setSnacks((prev) => [newSnack, ...prev]);
+    const { id: _id, ...snackRow } = newSnack;
+    void saveFeed(
+      supabase.from('uma_feed_snacks').insert({ id: newSnack.id, seller_id: newSnack.sellerId, data: snackRow }),
+    );
   };
 
   const handleUpdateSnackAvailability = (snackId: string, availability: SnackAvailability) => {
+    const current = snacks.find((snack) => snack.id === snackId);
+    if (current) {
+      const { id: _id, ...snackRow } = { ...current, availability };
+      void saveFeed(supabase.from('uma_feed_snacks').update({ data: snackRow }).eq('id', snackId));
+    }
     setSnacks((prev) =>
       prev.map((snack) => (snack.id === snackId ? { ...snack, availability } : snack)),
     );
   };
 
   const handleRemoveSnack = (snackId: string) => {
+    void saveFeed(supabase.from('uma_feed_snacks').delete().eq('id', snackId));
     setSnacks((prev) => prev.filter((snack) => snack.id !== snackId));
+  };
+
+  const saveFeed = async (write: PromiseLike<{ error: { message: string } | null }>) => {
+    const { error } = await write;
+    if (error) {
+      console.error('Erro ao guardar:', error.message);
+      window.alert(`Não foi possível guardar: ${error.message}`);
+      void fetchRemoteFeed();
+    }
   };
 
   // O Supabase só envia o pedido quando há await; a conversa é gravada antes da mensagem
