@@ -45,7 +45,6 @@ import {
   VerificationRequest,
   VerificationStatus,
 } from './types';
-import { createPasswordRecord, verifyPasswordRecord } from './utils/crypto';
 
 const STORAGE_KEY = 'uma_connect_db_v1';
 const MODERATION_SESSION_KEY = 'uma_connect_moderation_unlocked';
@@ -69,8 +68,8 @@ interface SupabaseAccountRow {
   student_number: string;
   user_id: string;
   user_data: StudentUser;
-  password_salt: string;
-  password_hash: string;
+  password_salt?: string;
+  password_hash?: string;
   created_at: string;
 }
 
@@ -120,7 +119,7 @@ function loadInitialState(): PersistedState {
       if (parsed && Array.isArray(parsed.accounts)) {
         return {
           currentUserId: parsed.currentUserId || null,
-          accounts: parsed.accounts,
+          accounts: parsed.accounts.map((a) => ({ ...a, passwordSalt: '', passwordHash: '' })),
           posts: Array.isArray(parsed.posts) ? parsed.posts : [],
           snacks: Array.isArray(parsed.snacks) ? parsed.snacks : [],
           conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
@@ -272,17 +271,6 @@ export default function App() {
       for (const local of prev) {
         if (!byStudent.has(local.user.studentNumber)) {
           byStudent.set(local.user.studentNumber, local);
-          void supabase.from('uma_accounts').upsert(
-            {
-              student_number: local.user.studentNumber,
-              user_id: local.user.id,
-              user_data: local.user,
-              password_salt: local.passwordSalt,
-              password_hash: local.passwordHash,
-              created_at: local.createdAt,
-            },
-            { onConflict: 'student_number' },
-          );
         }
       }
 
@@ -381,7 +369,7 @@ export default function App() {
       const [{ data: accRows }, { data: reqRows }] = await Promise.all([
         supabase
           .from('uma_accounts')
-          .select('student_number, user_id, user_data, password_salt, password_hash, created_at')
+          .select('student_number, user_id, user_data, created_at')
           .order('created_at', { ascending: false }),
         supabase
           .from('uma_verification_requests')
@@ -392,8 +380,8 @@ export default function App() {
       const remoteAccList: RegisteredAccount[] = accRows
         ? (accRows as SupabaseAccountRow[]).map((row) => ({
             user: row.user_data,
-            passwordSalt: row.password_salt,
-            passwordHash: row.password_hash,
+            passwordSalt: '',
+            passwordHash: '',
             createdAt: row.created_at,
           }))
         : [];
@@ -635,6 +623,17 @@ export default function App() {
     };
   }, [fetchLatestRemoteData, fetchRemoteConversations, fetchRemoteFeed]);
 
+  // Sem sessão válida do Supabase, o utilizador volta ao ecrã de entrada
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!data.session) setCurrentUserId(null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setCurrentUserId(null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
   const totalUnreadMessages = useMemo(
     () => conversations.reduce((sum, conv) => sum + conv.unreadCount, 0),
     [conversations],
@@ -645,50 +644,46 @@ export default function App() {
     [conversations],
   );
 
+  const authEmail = (studentNumber: string) => `${studentNumber.trim()}@uma-connect.app`;
+
   const handleAttemptLogin = async (
     studentNumber: string,
     password: string,
   ): Promise<{ ok: boolean; error?: string }> => {
-    let account = accounts.find((acc) => acc.user.studentNumber === studentNumber);
-
-    if (!account) {
-      const { data } = await supabase
-        .from('uma_accounts')
-        .select('student_number, user_id, user_data, password_salt, password_hash, created_at')
-        .eq('student_number', studentNumber)
-        .maybeSingle();
-
-      if (data) {
-        const row = data as SupabaseAccountRow;
-        account = {
-          user: row.user_data,
-          passwordSalt: row.password_salt,
-          passwordHash: row.password_hash,
-          createdAt: row.created_at,
-        };
-        setAccounts((prev) => [
-          account!,
-          ...prev.filter((a) => a.user.studentNumber !== studentNumber),
-        ]);
-      }
-    }
-
-    if (!account) {
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: authEmail(studentNumber),
+      password,
+    });
+    if (signInError) {
       return {
         ok: false,
         error:
-          'Conta não encontrada. Verifica o Número de Estudante ou cria a tua conta em "Cadastrar como Estudante UMA".',
+          'Número de Estudante ou palavra-passe incorretos. Se a tua conta é anterior à nova segurança, cria-a de novo em "Cadastrar como Estudante UMA".',
       };
     }
 
-    const valid = await verifyPasswordRecord(password, account.passwordSalt, account.passwordHash);
-    if (!valid) {
+    const { data } = await supabase
+      .from('uma_accounts')
+      .select('student_number, user_id, user_data, created_at')
+      .eq('student_number', studentNumber)
+      .maybeSingle();
+
+    if (!data) {
+      await supabase.auth.signOut();
       return {
         ok: false,
-        error: 'Palavra-passe incorreta para este Número de Estudante.',
+        error: 'Conta não encontrada. Cria a tua conta em "Cadastrar como Estudante UMA".',
       };
     }
 
+    const row = data as SupabaseAccountRow;
+    const account: RegisteredAccount = {
+      user: row.user_data,
+      passwordSalt: '',
+      passwordHash: '',
+      createdAt: row.created_at,
+    };
+    setAccounts((prev) => [account, ...prev.filter((a) => a.user.studentNumber !== studentNumber)]);
     setCurrentUserId(account.user.id);
     setActiveTab('feed');
     void fetchLatestRemoteData();
@@ -726,7 +721,28 @@ export default function App() {
       };
     }
 
-    const { salt, hash } = await createPasswordRecord(password);
+    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+      email: authEmail(user.studentNumber),
+      password,
+    });
+    if (signUpError || !signUpData.user) {
+      const msg = signUpError?.message ?? '';
+      return {
+        ok: false,
+        error: /already|registered/i.test(msg)
+          ? 'Este Número de Estudante já se encontra registado na plataforma.'
+          : `Não foi possível criar a conta: ${msg || 'tenta novamente.'}`,
+      };
+    }
+    if (!signUpData.session) {
+      return {
+        ok: false,
+        error:
+          'A confirmação por e-mail está activa no Supabase. Desactiva "Confirm email" em Authentication → Sign In / Providers → Email.',
+      };
+    }
+    const salt = '';
+    const hash = '';
     const createdAt = new Date().toISOString();
     const newAccount: RegisteredAccount = {
       user,
@@ -770,10 +786,12 @@ export default function App() {
       user_data: user,
       password_salt: salt,
       password_hash: hash,
+      auth_user_id: signUpData.user.id,
       created_at: createdAt,
     });
 
     if (accError) {
+      await supabase.auth.signOut();
       return {
         ok: false,
         error: 'Não foi possível guardar a conta na base de dados online.',
@@ -801,6 +819,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    void supabase.auth.signOut();
     setCurrentUserId(null);
     setAdminToken(null);
     if (typeof window !== 'undefined') {
