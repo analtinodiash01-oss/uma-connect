@@ -12,11 +12,20 @@ export async function uploadStudentAvatar(
     throw new Error('Supabase não configurado.');
   }
 
+  const allowedTypes: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const ext = allowedTypes[file.type];
+  if (!ext) {
+    throw new Error('Formato não suportado. Usa uma imagem JPG, PNG ou WebP.');
+  }
+
   if (file.size > 2 * 1024 * 1024) {
     throw new Error('Escolhe uma imagem com menos de 2 MB.');
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
   const safeFolder = identifier.replace(/[^a-zA-Z0-9_-]/g, '_');
   const filePath = `${safeFolder}/avatar.${ext}`;
 
