@@ -119,7 +119,9 @@ function loadInitialState(): PersistedState {
       if (parsed && Array.isArray(parsed.accounts)) {
         return {
           currentUserId: parsed.currentUserId || null,
-          accounts: parsed.accounts.map((a) => ({ ...a, passwordSalt: '', passwordHash: '' })),
+          accounts: parsed.currentUserId
+            ? parsed.accounts.map((a) => ({ ...a, passwordSalt: '', passwordHash: '' }))
+            : [],
           posts: Array.isArray(parsed.posts) ? parsed.posts : [],
           snacks: Array.isArray(parsed.snacks) ? parsed.snacks : [],
           conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
@@ -268,11 +270,6 @@ export default function App() {
       for (const remote of remoteAccounts) {
         byStudent.set(remote.user.studentNumber, remote);
       }
-      for (const local of prev) {
-        if (!byStudent.has(local.user.studentNumber)) {
-          byStudent.set(local.user.studentNumber, local);
-        }
-      }
 
       const merged = Array.from(byStudent.values());
       for (const acc of merged) {
@@ -386,7 +383,7 @@ export default function App() {
           }))
         : [];
 
-      if (remoteAccList.length > 0) {
+      if (accRows) {
         applyRemoteAccountsList(remoteAccList);
       }
 
@@ -626,7 +623,10 @@ export default function App() {
   // Sem sessão válida do Supabase, o utilizador volta ao ecrã de entrada
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) setCurrentUserId(null);
+      if (!data.session) {
+        setCurrentUserId(null);
+        setAccounts([]);
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') setCurrentUserId(null);
