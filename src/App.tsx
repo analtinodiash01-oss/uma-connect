@@ -1,3 +1,4 @@
+import { avatarStyle, registerAvatars } from './utils/avatar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
@@ -208,6 +209,8 @@ export default function App() {
     () => (isCentralModerator ? verificationRequests : []),
     [isCentralModerator, verificationRequests],
   );
+
+  registerAvatars(accounts.map((acc) => acc.user));
 
   const registeredPeers = useMemo(
     () =>
@@ -1510,7 +1513,7 @@ export default function App() {
           >
             <div
               className="w-10 h-10 rounded-full text-white font-display font-semibold text-sm flex items-center justify-center shrink-0 border border-white/20"
-              style={{ backgroundColor: currentUser.avatarColor }}
+              style={avatarStyle(currentUser.avatarColor, currentUser.id)}
             >
               {getInitials(`${currentUser.firstName} ${currentUser.lastName}`)}
             </div>
@@ -1612,7 +1615,7 @@ export default function App() {
             )}
             <div
               className="w-7 h-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center"
-              style={{ backgroundColor: currentUser.avatarColor }}
+              style={avatarStyle(currentUser.avatarColor, currentUser.id)}
             >
               {getInitials(`${currentUser.firstName} ${currentUser.lastName}`)}
             </div>

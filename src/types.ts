@@ -27,6 +27,7 @@ export interface StudentUser {
   inviteCode?: string;
   personalInviteCode?: string;
   avatarColor: string;
+  avatarUrl?: string;
 }
 
 export interface RegisteredAccount {

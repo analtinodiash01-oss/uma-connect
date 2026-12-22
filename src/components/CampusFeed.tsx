@@ -1,3 +1,4 @@
+import { avatarStyle } from '../utils/avatar';
 import React, { useMemo, useState } from 'react';
 import {
   BadgeCheck,
@@ -127,7 +128,7 @@ export const CampusFeed: React.FC<CampusFeedProps> = ({
             <div className="flex items-start gap-3">
               <div
                 className="w-10 h-10 rounded-full text-white font-display font-semibold text-sm flex items-center justify-center shrink-0"
-                style={{ backgroundColor: currentUser.avatarColor }}
+                style={avatarStyle(currentUser.avatarColor, currentUser.id)}
               >
                 {getInitials(`${currentUser.firstName} ${currentUser.lastName}`)}
               </div>
@@ -247,7 +248,7 @@ export const CampusFeed: React.FC<CampusFeedProps> = ({
                   <div className="flex items-start gap-3">
                     <div
                       className="w-10 h-10 rounded-full text-white font-display font-semibold text-sm flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: post.authorAvatarColor }}
+                      style={avatarStyle(post.authorAvatarColor, post.authorId)}
                     >
                       {getInitials(post.authorName)}
                     </div>
@@ -356,7 +357,7 @@ export const CampusFeed: React.FC<CampusFeedProps> = ({
                             >
                               <div
                                 className="w-7 h-7 rounded-full text-white text-xs font-semibold flex items-center justify-center shrink-0"
-                                style={{ backgroundColor: comment.authorAvatarColor }}
+                                style={avatarStyle(comment.authorAvatarColor, comment.authorId)}
                               >
                                 {getInitials(comment.authorName)}
                               </div>

@@ -1,3 +1,4 @@
+import { avatarStyle } from '../utils/avatar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -281,7 +282,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         className={`w-11 h-11 ${
                           conv.isGroup ? 'rounded-xl' : 'rounded-full'
                         } text-white font-display font-semibold text-sm flex items-center justify-center`}
-                        style={{ backgroundColor: conv.peerAvatarColor }}
+                        style={avatarStyle(conv.peerAvatarColor, conv.peerId)}
                       >
                         {conv.isGroup ? (
                           <Users className="w-5 h-5" />
@@ -370,7 +371,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     className={`w-10 h-10 ${
                       activeConversation.isGroup ? 'rounded-xl' : 'rounded-full'
                     } text-white font-display font-semibold text-sm flex items-center justify-center`}
-                    style={{ backgroundColor: activeConversation.peerAvatarColor }}
+                    style={avatarStyle(activeConversation.peerAvatarColor, activeConversation.peerId)}
                   >
                     {activeConversation.isGroup ? (
                       <Users className="w-5 h-5" />
@@ -598,7 +599,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     >
                       <div
                         className="w-9 h-9 rounded-full text-white text-xs font-semibold flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: peer.avatarColor }}
+                        style={avatarStyle(peer.avatarColor, peer.id)}
                       >
                         {getInitials(fullName)}
                       </div>
@@ -817,7 +818,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div
                               className="w-8 h-8 rounded-full text-white text-xs font-semibold flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: col.avatarColor }}
+                              style={avatarStyle(col.avatarColor, col.id)}
                             >
                               {getInitials(fullName)}
                             </div>

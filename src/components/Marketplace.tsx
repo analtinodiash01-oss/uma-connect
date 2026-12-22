@@ -1,3 +1,4 @@
+import { avatarStyle } from '../utils/avatar';
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -322,7 +323,7 @@ export const Marketplace: React.FC<MarketplaceProps> = ({
                       <div className="flex items-center gap-2">
                         <div
                           className="w-5 h-5 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: snack.sellerAvatarColor }}
+                          style={avatarStyle(snack.sellerAvatarColor, snack.sellerId)}
                         >
                           {getInitials(snack.sellerName)}
                         </div>
